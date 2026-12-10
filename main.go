@@ -46,11 +46,19 @@ const (
 	CalaosGuiTypeLight        = "light"
 	CalaosGuiTypeShutterSmart = "shutter_smart"
 	CalaosGuiTypeClimate      = "climate"
+	CalaosGuiTypeScenario     = "scenario"
+	CalaosGuiTypeVarBool      = "var_bool"
+	CalaosGuiTypeLightRGB     = "light_rgb"
 )
 
 // Calaos IO styles
 const (
 	CalaosIOStyleHumidity = "humidity"
+	CalaosIOStyleLight    = "light"
+	CalaosIOStyleOutlet   = "outlet"
+	CalaosIOStyleHeater   = "heater"
+	CalaosIOStyleBoiler   = "boiler"
+	CalaosIOStylePump     = "pump"
 )
 
 // WebSocket URI types
@@ -75,6 +83,7 @@ type Configuration struct {
 	WebSocketServer WebSocketConfig
 	PinCode         string
 	BridgeName      string
+	Fans            []FanConfig
 }
 
 type CalaosJsonMsg struct {
@@ -164,6 +173,9 @@ var configFilename string
 var config Configuration
 
 var accessories map[uint64]CalaosAccessory
+
+// ioRoutes sends the events of IOs grouped into another accessory (fans).
+var ioRoutes map[string]CalaosAccessory
 var websocketClient *WebSocketClient
 var hapServerStarted bool
 
@@ -193,12 +205,31 @@ func getNameFromId(id string) string {
 }
 
 func setupCalaosHome() {
+	ioRoutes = make(map[string]CalaosAccessory)
+	for _, fc := range config.Fans {
+		if fc.Power == "" || getIOFromId(fc.Power) == nil {
+			log.Errorf("Fan %q: power IO %q not found, skipped", fc.Name, fc.Power)
+			continue
+		}
+		if fc.Name == "" {
+			fc.Name = getNameFromId(fc.Power)
+		}
+		fan := NewFan(fc, fc.accessoryID())
+		accessories[fc.accessoryID()] = fan
+		for _, ioID := range fc.ios() {
+			ioRoutes[ioID] = fan
+		}
+	}
+
 	for i := range home.Data.Home {
 		for j := range home.Data.Home[i].IOs {
 
 			cio := home.Data.Home[i].IOs[j]
 			var acc CalaosAccessory
 			id := uint64(murmur.Sum32(cio.ID))
+			if _, grouped := ioRoutes[cio.ID]; grouped {
+				continue
+			}
 			if cio.Visible != CalaosVisibleFalse {
 				switch cio.GuiType {
 				case CalaosGuiTypeTemp:
@@ -213,9 +244,20 @@ func setupCalaosHome() {
 					acc = NewLightDimmer(cio, id)
 
 				case CalaosGuiTypeLight:
-					if cio.IoStyle == "" {
+					switch cio.IoStyle {
+					case "", CalaosIOStyleLight:
 						acc = NewLightDimmer(cio, id)
+					case CalaosIOStyleOutlet:
+						acc = NewOutlet(cio, id)
+					case CalaosIOStyleHeater, CalaosIOStyleBoiler, CalaosIOStylePump:
+						acc = NewSwitch(cio, id)
 					}
+
+				case CalaosGuiTypeLightRGB:
+					acc = NewLightRGB(cio, id)
+
+				case CalaosGuiTypeScenario, CalaosGuiTypeVarBool:
+					acc = NewSwitch(cio, id)
 
 				//TODO:
 				// case "shutter":
@@ -316,6 +358,9 @@ func handleEventMessage(message []byte) error {
 		if acc, found := accessories[id]; found {
 			acc.Update(cio)
 		}
+		if acc, found := ioRoutes[cio.ID]; found {
+			acc.Update(cio)
+		}
 	}
 	return nil
 }
@@ -327,6 +372,9 @@ func updateAccessoryStates() {
 			cio := home.Data.Home[i].IOs[j]
 			id := uint64(murmur.Sum32(cio.ID))
 			if acc, found := accessories[id]; found {
+				acc.Update(&cio)
+			}
+			if acc, found := ioRoutes[cio.ID]; found {
 				acc.Update(&cio)
 			}
 		}

@@ -8,6 +8,12 @@ go build
 ```
 
 Modify config.json to reflect your installation setup.
+
+Calaos has no fan IO. To expose a fan whose power, speed and direction are separate IOs as one HomeKit fan, list it in `Fans` (only `Power` is required; `SpeedMin` defaults to 1, `SpeedMax` to 100; `Direction` "true" is counter-clockwise unless `DirectionInverted`). Its IOs are then not exposed on their own:
+
+```json
+"Fans": [{"Name": "Ceiling fan", "Power": "io_56", "Speed": "io_57", "SpeedMax": 6, "Direction": "io_58"}]
+```
 Host should be the ip address of your Calaos server.
 Password and User, credentials of your Calaos server.
 Port is the port on which calaos server is running (5454 by default)
