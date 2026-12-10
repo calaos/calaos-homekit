@@ -14,16 +14,17 @@ type Humidity struct {
 
 func NewHumiditySensor(cio CalaosIO, id uint64) *Humidity {
 	acc := Humidity{}
-	// info := accessory.Info{
-	// 	Name:         cio.Name,
-	// 	SerialNumber: cio.ID,
-	// 	Manufacturer: "Calaos",
-	// 	Model:        cio.IoType,
-	// }
+	info := accessory.Info{
+		Name:         cio.Name,
+		SerialNumber: cio.ID,
+		Manufacturer: "Calaos",
+		Model:        cio.IoType,
+	}
 
-	// acc.A = accessory.NewHumidifier(info).A
+	acc.A = accessory.New(info, accessory.TypeSensor)
+	acc.A.Id = id
 	acc.HumiditySensor = service.NewHumiditySensor()
-	acc.HumiditySensor.Id = id
+	acc.A.AddS(acc.HumiditySensor.S)
 
 	acc.Update(&cio)
 
