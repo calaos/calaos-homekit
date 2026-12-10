@@ -19,9 +19,9 @@ import (
 
 // Calaos message types
 const (
-	CalaosMsgTypeLogin   = "login"
-	CalaosMsgTypeEvent   = "event"
-	CalaosMsgTypeGetHome = "get_home"
+	CalaosMsgTypeLogin    = "login"
+	CalaosMsgTypeEvent    = "event"
+	CalaosMsgTypeGetHome  = "get_home"
 	CalaosMsgTypeSetState = "set_state"
 )
 
@@ -35,7 +35,7 @@ const (
 // Calaos boolean string values
 const (
 	CalaosVisibleFalse = "false"
-	CalaosSuccessTrue = "true"
+	CalaosSuccessTrue  = "true"
 )
 
 // Calaos GUI types
@@ -45,6 +45,7 @@ const (
 	CalaosGuiTypeLightDimmer  = "light_dimmer"
 	CalaosGuiTypeLight        = "light"
 	CalaosGuiTypeShutterSmart = "shutter_smart"
+	CalaosGuiTypeClimate      = "climate"
 )
 
 // Calaos IO styles
@@ -103,8 +104,9 @@ type CalaosJsonMsgEvent struct {
 	Data struct {
 		EventRaw string `json:"event_raw"`
 		Data     struct {
-			ID    string `json:"id"`
-			State string `json:"state"`
+			ID     string        `json:"id"`
+			State  string        `json:"state"`
+			Device *CalaosDevice `json:"device,omitempty"`
 		} `json:"data"`
 		TypeStr string `json:"type_str"`
 		Type    string `json:"type"`
@@ -122,6 +124,8 @@ type CalaosIO struct {
 	State   string `json:"state"`
 	Rw      string `json:"rw,omitempty"`
 	IoStyle string `json:"io_style,omitempty"`
+	// Device is the typed object of a <calaos:device> item (nil otherwise).
+	Device *CalaosDevice `json:"device,omitempty"`
 }
 type CalaosHome struct {
 	Type string     `json:"type"`
@@ -219,6 +223,11 @@ func setupCalaosHome() {
 
 				case CalaosGuiTypeShutterSmart:
 					acc = NewSmartShutter(cio, id)
+
+				case CalaosGuiTypeClimate:
+					if cio.Device != nil && cio.Device.Family == CalaosGuiTypeClimate {
+						acc = NewClimate(cio, id)
+					}
 				}
 				if acc != nil {
 					accessories[id] = acc
@@ -299,6 +308,10 @@ func handleEventMessage(message []byte) error {
 	cio := getIOFromId(eventMsg.Data.Data.ID)
 	if cio != nil {
 		cio.State = eventMsg.Data.Data.State
+		if eventMsg.Data.Data.Device != nil {
+			// The device object is always sent whole: replace it.
+			cio.Device = eventMsg.Data.Data.Device
+		}
 		id := uint64(murmur.Sum32(cio.ID))
 		if acc, found := accessories[id]; found {
 			acc.Update(cio)
