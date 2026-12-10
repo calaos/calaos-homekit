@@ -21,7 +21,8 @@ func TestNewHumiditySensor(t *testing.T) {
 	acc := NewHumiditySensor(cio, 12345)
 	require.NotNil(t, acc)
 	assert.NotNil(t, acc.HumiditySensor)
-	assert.Equal(t, uint64(12345), acc.HumiditySensor.Id)
+	assert.Equal(t, uint64(12345), acc.A.Id)
+	assert.Equal(t, "Test Humidity", acc.AccessoryGet().Name())
 }
 
 func TestHumidity_Update(t *testing.T) {
